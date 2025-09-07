@@ -23,6 +23,7 @@ export default function GameScreen() {
     const [nextLocation, setNextLocation] = useState('');
     const [transportMode, setTransportMode] = useState('');
     const [isAlertShown, setIsAlertShown] = useState(false);
+    const [surrendering, setSurrendering] = useState(false);
 
     const intervalRef = useRef(null);
 
@@ -147,6 +148,44 @@ export default function GameScreen() {
         pollGameState();
     };
 
+    const handleSurrender = async () => {
+        // Only allow surrender when game state is Fugitive and not already surrendering
+        if (gameData?.state !== 'Fugitive') {
+            Alert.alert('Cannot Surrender', 'You can only surrender while the game state is Fugitive.');
+            return;
+        }
+
+        setSurrendering(true);
+
+        try {
+            const response = await fetch(`http://trinity-developments.co.uk/players/${playerId}/surrender`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ gameID: parseInt(gameId) }),
+            });
+
+            const data = await response.json().catch(() => ({}));
+
+            if (response.status === 201) {
+                // Success: server reported surrender and set game over
+                Alert.alert('Surrendered', data.message || 'Surrender successful.', [
+                    { text: 'OK', onPress: () => { /* let pollGameState handle navigation */ } },
+                ]);
+
+                // Refresh game state so poll/alerts can pick up the 'Over' state immediately
+                await pollGameState();
+            } else {
+                // Show server provided message if available
+                Alert.alert('Surrender Failed', data.message || `Server returned ${response.status}`);
+            }
+        } catch (error) {
+            console.error('Error surrendering:', error);
+            Alert.alert('Error', 'An error occurred while surrendering. Please try again.');
+        } finally {
+            setSurrendering(false);
+        }
+    };
+
     return (
         <>
             {/* Hide header for this screen */}
@@ -189,6 +228,14 @@ export default function GameScreen() {
                             disabled={gameData?.state !== "Fugitive"}
                         >
                             <Text style={styles.submitButtonText}>Move</Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            style={[styles.submitButton, styles.surrenderButton]}
+                            onPress={handleSurrender}
+                            disabled={gameData?.state !== "Fugitive" || surrendering}
+                        >
+                            <Text style={styles.submitButtonText}>{surrendering ? 'Surrendering...' : 'Surrender'}</Text>
                         </TouchableOpacity>
                     </ScrollView>
                 </View>
@@ -425,6 +472,10 @@ const styles = StyleSheet.create({
         padding: 12,
         borderRadius: 10,
         marginTop: 10
+    },
+    surrenderButton: {
+        backgroundColor: '#D9534F',
+        marginTop: 12,
     },
     submitButtonText: {
         color: 'white',

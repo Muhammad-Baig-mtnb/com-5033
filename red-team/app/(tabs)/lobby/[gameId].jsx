@@ -127,8 +127,18 @@ export default function LobbyScreen() {
             );
 
             if (!response.ok) {
-                const errorData = await response.json();
-                throw new Error(errorData.message || 'Failed to start the game.');
+                // Some server error responses may not be JSON (or be empty). Read text and try to parse.
+                const text = await response.text();
+                console.log('Start game response text:', text);
+                let errMsg = `Failed to start the game. (${response.status})`;
+                try {
+                    const parsed = JSON.parse(text || '{}');
+                    if (parsed && parsed.message) errMsg = parsed.message;
+                } catch (e) {
+                    if (text) errMsg = text;
+                }
+
+                throw new Error(errMsg);
             }
 
             Alert.alert('Game Started!', 'The game has begun.');
